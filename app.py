@@ -13,18 +13,24 @@ try:
     secrets = dict(st.secrets)
 except (FileNotFoundError, st.errors.StreamlitAPIException):
     secrets = {}
-if secrets.get("GITHUB_REPO"):
-    os.environ.update({"BOXING_REPO": secrets["GITHUB_REPO"], "BOXING_GITHUB_TOKEN": secrets.get("GITHUB_TOKEN", ""),
-                       "BOXING_STATE": "/tmp/boxing_state", "TZ": "PST8PDT,M3.2.0,M11.1.0"})
+NEEDED = ["GITHUB_REPO", "GITHUB_TOKEN", "APP_PASSWORD"]
+missing = [k for k in NEEDED if not str(secrets.get(k, "")).strip()]
+if missing and not os.environ.get("BOXING_LOCAL"):   # never open half set up, or without a password
+    st.title("Boxing Picks")
+    st.error(f"Not set up yet. Missing from this app's Secrets: {', '.join(missing)}.")
+    st.write("Open Manage app, then the menu, then Settings and Secrets. Each line looks like NAME = \"value\", with the quotes.")
+    st.stop()
+if not missing:
+    os.environ["TZ"] = "PST8PDT,M3.2.0,M11.1.0"
     if hasattr(time, "tzset"):
         time.tzset()
-    if not secrets.get("APP_PASSWORD"):   # never show the page to strangers by accident
-        st.error("Add APP_PASSWORD to this app's Secrets to open it.")
-        st.stop()
 
-import boxing  # noqa: E402  (these read the settings above)
+import boxing  # noqa: E402
 import store  # noqa: E402
 from store import Trouble  # noqa: E402
+
+if not missing:
+    store.connect(str(secrets["GITHUB_REPO"]).strip(), str(secrets["GITHUB_TOKEN"]).strip(), "/tmp/boxing_state")
 
 st.title("Boxing Picks")
 if secrets.get("APP_PASSWORD") and not st.session_state.get("open"):
@@ -41,7 +47,7 @@ if secrets.get("APP_PASSWORD") and not st.session_state.get("open"):
 try:
     store.pull()
 except Trouble as e:
-    st.warning(f"{e} Showing the last copy.")
+    st.error(f"Your saved fights didn't load. {e}")
 
 DARK = getattr(st.context.theme, "type", None) == "dark"
 BLUE, ORANGE, AQUA = ("#338ced", "#e76624", "#00a888") if DARK else ("#257de0", "#f47230", "#00b894")   # told apart by color-blind readers

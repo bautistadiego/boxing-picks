@@ -11,13 +11,21 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.abspath(os.environ.get("BOXING_STATE") or os.path.join(HERE, "state"))
-REPO, KEY = os.environ.get("BOXING_REPO", ""), os.environ.get("BOXING_GITHUB_TOKEN", "")
-ONLINE, PREFIX = bool(REPO and KEY), "boxing/state/"
+REPO, KEY, ONLINE, PREFIX = "", "", False, "boxing/state/"
 _shas, _lock, _checked = {}, threading.RLock(), 0.0
 
 
 class Trouble(Exception):
     """A problem worth showing in plain words."""
+
+
+def connect(repo, key, folder):
+    """Use GitHub for saved files. Called on every page load, so changed Secrets work without a restart."""
+    global REPO, KEY, ONLINE, STATE, _checked
+    if (repo, key) != (REPO, KEY):
+        _shas.clear()
+        _checked = 0.0
+    REPO, KEY, ONLINE, STATE = repo, key, True, folder
 
 
 def call(method, where, body=None, raw=False):
@@ -54,6 +62,8 @@ def pull(force=False):
             with open(os.path.join(STATE, x["path"][len(PREFIX):]), "wb") as f:
                 f.write(call("GET", f"git/blobs/{x['sha']}", raw=True))
             _shas[x["path"]] = x["sha"]
+        if not any(p.endswith("fights.csv") for p in _shas):
+            raise Trouble(f"Connected to {REPO}, but there are no saved fights in it. GITHUB_REPO in Secrets should be the private repository that holds your picks.")
         _checked = time.time()
 
 
